@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>夜渡 · 一渡试玩</title>
+<style>
+*{box-sizing:border-box}
+body{margin:auto;background:#101e25;color:#f3e8d0;font:16px/1.65 system-ui,sans-serif;padding:5vh 5vw;max-width:960px}
+header,footer{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+h1{font:normal clamp(38px,6vw,68px) serif;margin:0;letter-spacing:.14em}
+small{font:12px system-ui;color:#abc7c0;letter-spacing:.15em}
+p{margin:1em 0;color:#c2d6d1}
+b{color:#ffcd82;font-weight:500}
+progress{width:100%;height:5px;accent-color:#efbf76}
+#cards{display:grid;grid-template-columns:repeat(6,1fr);gap:10px;margin:24px 0}
+button{border:1px solid #668f8b;background:transparent;color:inherit;font:inherit;padding:9px 15px;border-radius:5px;cursor:pointer}
+button:enabled:is(:hover,:focus-visible){outline:2px solid #f2ce94;outline-offset:2px}
+#cards button{display:grid;place-items:center;aspect-ratio:2/3;width:100%;padding:8px 0;background:repeating-linear-gradient(45deg,#15323a 0 5px,#18363e 5px 6px)}
+#cards .face{background:#e0d6be;color:#1a363a;border-color:#cdb995}
+#cards .ghost{background:#622d2b;color:#ffe2ba}
+strong{font:normal clamp(28px,5vw,48px) serif}
+#action,#mirror[aria-pressed=true]{background:#f2ce94;color:#172930;border-color:#f2ce94}
+#mirror:disabled{opacity:.5;cursor:default}
+aside{margin-top:2em;border-top:1px solid #35525b;font-size:14px}
+@media(max-width:680px){#cards{grid-template-columns:repeat(3,1fr);margin:12px 0}#cards button{aspect-ratio:4/5}body{padding:3vh 4vw;font-size:14px}}
+</style>
+<header><h1>夜渡</h1><small>一渡试玩　/　NIGHT FERRY</small></header>
+<p id="stats"></p>
+<progress id="bar" max="120" aria-label="渡资进度"></progress>
+<section id="cards" aria-label="牌面"></section>
+<p id="message" role="status"></p>
+<footer><button id="mirror">照妖镜</button><button id="action"></button></footer>
+<aside><p>四手内攒够 120 文过渡。每手两明四暗，暗牌上的纹样预告分值，但其中一张是水鬼。点击暗牌翻开，撞鬼则本手归零，已收的分数不受影响。</p>
+<p>莲 6 · 灯 8 · 蝶 10。同纹每多一张，总分翻倍。可随时收手，翻完安全牌自动收手。整局一次照妖镜，选中再点暗牌，遇鬼会封住它。</p></aside>
+<script src="rules.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+let g = Ferry.start(), armed = false;
+function render() {
+  const playing = g.phase === 'play';
+  $('stats').textContent = '第 ' + g.hand + ' / 4 手　 ·　已收 ' + g.bank + ' / 120 文';
+  $('bar').value = g.bank;
+  $('cards').replaceChildren();
+  g.cards.forEach((c, i) => {
+    const btn = document.createElement('button');
+    const known = c.open || c.sealed || !playing;
+    const ghost = known && c.ghost;
+    btn.className = ghost ? 'ghost' : known ? 'face' : '';
+    btn.disabled = known;
+    const mark = document.createElement('strong');
+    mark.textContent = ghost ? '鬼' : Ferry.suits[c.suit];
+    btn.append(mark, ghost ? c.sealed ? '封印' : c.open ? '撞鬼' : '水鬼'
+      : (c.open ? '明 · ' : playing ? '翻 · ' : '未翻 · ') + Ferry.values[c.suit]);
+    btn.onclick = () => { Ferry.flip(g, i, armed); armed = false; render(); };
+    $('cards').append(btn);
+  });
+  const s = Ferry.score(g);
+  $('message').textContent = playing
+    ? s.base + ' × ' + s.mult + ' = ' + s.total + ' 文　·　' +
+      (armed ? '请选择要照的暗牌' : '撞鬼率 ' + Ferry.risk(g) + '%')
+    : (g.last ? '本手收下 ' + g.last + ' 文' : '撞鬼，本手归零') +
+      ({next:'',win:'　·　渡河成功！',loss:'　·　渡资不足'}[g.phase]);
+  $('mirror').disabled = !playing || !g.mirror;
+  $('mirror').textContent = !g.mirror ? '镜已用' : armed ? '取消照镜' : '照妖镜 × 1';
+  $('mirror').setAttribute('aria-pressed', String(armed));
+  $('action').textContent = playing ? '收手　' + s.total + ' 文' : g.phase === 'next' ? '下一手' : '再渡一次';
+}
+$('mirror').onclick = () => { armed = !armed; render(); };
+$('action').onclick = () => {
+  armed = false;
+  if (g.phase === 'play') Ferry.bank(g);
+  else if (g.phase === 'next') Ferry.next(g);
+  else g = Ferry.start();
+  render();
+};
+render();
+</script>
+</html>
