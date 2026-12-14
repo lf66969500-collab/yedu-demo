@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>渡资算盘 · 夜渡工具</title>
+<style>
+:root{color-scheme:dark;--ink:#eae7d8;--dim:#a7b9b3;--line:#37504f;--gold:#edc887}
+*{box-sizing:border-box}body{margin:0;background:#101d23;color:var(--ink);font:16px/1.55 system-ui,sans-serif}main{max-width:830px;margin:auto;padding:clamp(24px,6vw,70px) clamp(18px,5vw,48px)}a{color:var(--gold);text-underline-offset:4px}header{border-bottom:1px solid var(--line);padding-bottom:20px;margin-bottom:24px}small{color:var(--gold);letter-spacing:.16em}h1{font:500 clamp(38px,7vw,66px)/1.15 Georgia,serif;margin:.18em 0}p{color:var(--dim);margin:.7em 0}h2{font-size:18px;margin:0 0 12px}fieldset{border:0;padding:0;margin:0 0 18px;min-width:0}legend{font-weight:650;margin-bottom:8px}.inputs,.outs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.settings{display:flex;flex-wrap:wrap;gap:12px 20px;align-items:end;margin:10px 0 18px}label{display:block;color:var(--dim)}input[type=number]{width:100%;max-width:130px;margin-top:4px;padding:9px 10px;border:1px solid var(--line);border-radius:5px;background:#16272d;color:var(--ink);font:inherit}input[type=checkbox]{accent-color:var(--gold);width:18px;height:18px;vertical-align:middle}input:focus-visible,a:focus-visible{outline:2px solid var(--gold);outline-offset:3px}.result{border-block:1px solid var(--line);padding:18px 0;margin-bottom:20px}.result output{display:block;padding:8px 0;color:var(--dim);overflow-wrap:anywhere}.result strong{display:block;color:var(--gold);font:600 clamp(25px,5vw,44px)/1.1 Georgia,serif}.mono{color:var(--ink);font-variant-numeric:tabular-nums}footer{margin-top:28px;font-size:14px}@media(max-width:430px){main{padding-top:24px}.result output{font-size:13px}.settings{gap:9px 14px}}
+</style>
+<main>
+<header><small>夜渡 / 独立工具 01</small><h1>渡资算盘</h1><p>记录你看到的牌，算清现在收多少，再决定要不要翻。</p></header>
+<form id="calc">
+<fieldset><legend>本手已翻开的安全牌</legend><div class="inputs">
+<label>莲 · 6 文<input id="lotus" type="number" min="0" max="3" step="1" value="1" inputmode="numeric"></label>
+<label>灯 · 8 文<input id="lamp" type="number" min="0" max="3" step="1" value="1" inputmode="numeric"></label>
+<label>蝶 · 10 文<input id="moth" type="number" min="0" max="3" step="1" value="0" inputmode="numeric"></label>
+</div></fieldset>
+<div class="settings">
+<label>此前已收的渡资<input id="saved" type="number" min="0" max="9999" step="1" value="0" inputmode="numeric"></label>
+<label><input id="sealed" type="checkbox"> 水鬼已被封住</label>
+</div>
+</form>
+<p id="error" role="status" hidden></p>
+<section id="result" class="result" aria-label="计算结果" aria-live="polite"><div class="outs">
+<output id="score"></output><output id="risk"></output><output id="gap"></output>
+</div><p class="mono" id="formula"></p></section>
+<section id="projection"><h2>翻中一张安全牌之后</h2><p id="next" class="mono"></p><p>这里算的是翻中后的分数，不预测哪张是鬼；撞鬼这一手归零，之前收好的渡资不受影响。</p></section>
+<footer><a href="./">返回一渡试玩</a> · <a href="https://github.com/lf66969500-collab/yedu-demo">查看源码</a><p>不联网取数，不上传输入。计分和风险计算复用试玩规则。</p></footer>
+</main>
+<script src="rules.js"></script>
+<script>
+'use strict';
+const el = id => document.getElementById(id);
+const fields = ['lotus','lamp','moth'].map(el);
+const value = input => input.valueAsNumber;
+function render(){
+  const counts = fields.map(value), sum = counts.reduce((a,b)=>a+b,0);
+  const saved = value(el('saved')), sealed = el('sealed').checked;
+  const ok = [...fields,el('saved')].every(input=>input.validity.valid && Number.isInteger(value(input))) && sum>=2 && sum<=5;
+  el('error').hidden = ok; el('result').hidden = !ok; el('projection').hidden = !ok;
+  if(!ok){el('error').textContent='请输入 2–5 张安全牌，每种最多 3 张，渡资须为 0–9999 的整数。';return;}
+  const open = counts.flatMap((n,suit)=>Array.from({length:n},()=>({suit,open:true,ghost:false})));
+  const hiddenCount = 6-sum;
+  const cards = open.concat(Array.from({length:hiddenCount},(_,i)=>({open:false,ghost:i===0,sealed:i===0&&sealed})));
+  const scored = Ferry.score({cards}), gap = Math.max(0,120-saved-scored.total);
+  const put = (id,n,label) => {
+    const number=document.createElement('strong');number.textContent=n;
+    el(id).replaceChildren(number,document.createTextNode(label));
+  };
+  put('score',scored.total+' 文','本手现在收');
+  put('risk',sum===5?'已结算':Ferry.risk({cards})+'%','下一翻撞鬼率');
+  put('gap',gap?gap+' 文':'达标','收手后距 120 文');
+  el('formula').textContent='基础 '+scored.base+' × 倍率 '+scored.mult+' = '+scored.total+' 文　｜　收手后合计 '+(saved+scored.total)+' 文';
+  el('next').textContent=sum===5?'安全牌已翻完，这手自动结算。':Ferry.suits.map((name,suit)=>name+' '+(counts[suit]===3?'—':Ferry.score({cards:open.concat({suit,open:true,ghost:false})}).total+' 文')).join('　/　');
+}
+el('calc').addEventListener('input',render);
+el('calc').addEventListener('submit',event=>event.preventDefault());
+render();
+</script>
+</html>
+
